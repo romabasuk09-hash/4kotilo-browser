@@ -68,7 +68,7 @@ class MainActivity : Activity() {
             setHintTextColor(Color.GRAY)
             setTextColor(white)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             setBackgroundColor(Color.TRANSPARENT)
             setSelectAllOnFocus(false)
@@ -114,19 +114,19 @@ class MainActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                     homeMode = false
                     address.setText(url)
-                    progress.visibility = View.VISIBLE
+                    this@MainActivity.progress.visibility = View.VISIBLE
                     status.text = "ЗАВАНТАЖЕННЯ..."
                 }
                 override fun onPageFinished(view: WebView, url: String) {
                     address.setText(url)
-                    progress.visibility = View.GONE
+                    this@MainActivity.progress.visibility = View.GONE
                     status.text = "СИСТЕМА ГОТОВА"
                 }
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
-                    progress.progress = newProgress
-                    if (newProgress >= 100) progress.visibility = View.GONE
+                    this@MainActivity.progress.progress = newProgress
+                    if (newProgress >= 100) this@MainActivity.progress.visibility = View.GONE
                 }
             }
             setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
