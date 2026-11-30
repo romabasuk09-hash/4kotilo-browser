@@ -10,7 +10,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
       - run: yes | sdkmanager --licenses >/dev/null || true
-      - run: gradle :app:assembleDebug --no-daemon
+      - name: Build
+        run: |
+          gradle :app:assembleDebug --no-daemon --console=plain > build.log 2>&1 || { echo "::error::$(grep -E '^e: |error:|What went wrong|Could not|FAILED|\* ' -A3 build.log | head -30 | tr '\n' '|')"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: 4KOTILO-Browser-debug-apk
