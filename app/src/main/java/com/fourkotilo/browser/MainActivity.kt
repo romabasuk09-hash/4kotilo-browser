@@ -55,13 +55,17 @@ class MainActivity : Activity() {
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var desktop = false
     @Volatile private var blocked = 0
+    private var lite = false
+    private var night = false
+    private val prefs by lazy { getSharedPreferences("k", MODE_PRIVATE) }
+    private val heavyRe = Regex("\\.(jpe?g|png|gif|webp|avif|svg|mp4|webm|m4v|woff2?|ttf|otf)$")
 
-    private val bg = Color.rgb(7, 8, 15)
-    private val panel = Color.rgb(17, 20, 34)
-    private val cyan = Color.rgb(0, 229, 255)
-    private val purple = Color.rgb(170, 90, 255)
-    private val white = Color.rgb(233, 237, 255)
-    private val dim = Color.rgb(110, 118, 150)
+    private val bg = Color.rgb(2, 10, 5)
+    private val panel = Color.rgb(8, 22, 14)
+    private val cyan = Color.rgb(0, 255, 102)
+    private val purple = Color.rgb(157, 255, 0)
+    private val white = Color.rgb(214, 255, 230)
+    private val dim = Color.rgb(90, 130, 105)
 
     private val adHosts = listOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.",
@@ -73,6 +77,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        lite = prefs.getBoolean("lite", false)
+        night = prefs.getBoolean("night", false)
         buildUi()
         val d = intent?.data
         if (d != null && (d.scheme == "http" || d.scheme == "https")) web.loadUrl(d.toString())
@@ -116,7 +122,7 @@ class MainActivity : Activity() {
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(panel, 26, Color.argb(120, 0, 229, 255), 1)
+            background = rounded(panel, 26, Color.argb(130, 0, 255, 102), 1)
             setPadding(dp(16), 0, dp(6), 0)
         }
         pill.addView(TextView(this).apply { text = "⌕"; textSize = 20f; setTextColor(cyan) })
@@ -167,7 +173,7 @@ class MainActivity : Activity() {
             }
         }
         suggestList = ListView(this).apply {
-            setBackgroundColor(Color.rgb(13, 16, 28))
+            setBackgroundColor(Color.rgb(5, 16, 10))
             divider = null
             visibility = View.GONE
             adapter = suggestAdapter
@@ -279,6 +285,14 @@ class MainActivity : Activity() {
         fwdBtn.alpha = if (web.canGoForward()) 1f else 0.3f
     }
 
+    private fun applyModes() {
+        val js = "(function(){function m(id,css,on){var e=document.getElementById(id);if(on){if(!e){e=document.createElement('style');e.id=id;e.textContent=css;(document.head||document.documentElement).appendChild(e);}}else if(e){e.remove();}}" +
+            "var own=location.hostname==='${Pages.HOST}';" +
+            "m('k-lite','*{animation:none!important;transition:none!important}video,iframe,canvas,[autoplay]{display:none!important}*{background-image:none!important}',$lite);" +
+            "m('k-night','html{filter:invert(1) hue-rotate(180deg)!important;background:#fff}img,video,picture,canvas{filter:invert(1) hue-rotate(180deg)!important}',$night&&!own);})();"
+        web.evaluateJavascript(js, null)
+    }
+
     private fun setBar(p: Int) {
         val lp = bar.layoutParams
         lp.width = resources.displayMetrics.widthPixels * p / 100
@@ -287,11 +301,14 @@ class MainActivity : Activity() {
 
     private fun showMenu(anchor: View) {
         val m = PopupMenu(this, anchor)
-        m.menu.add(0, 1, 0, "Поділитись посиланням")
-        m.menu.add(0, 2, 1, "Копіювати адресу")
-        m.menu.add(0, 3, 2, if (desktop) "Мобільна версія сайту" else "Версія для ПК")
-        m.menu.add(0, 4, 3, "Очистити дані (кеш, cookies)")
-        m.menu.add(0, 5, 4, "Заблоковано трекерів: $blocked")
+        m.menu.add(0, 6, 0, if (lite) "Легкий режим: УВІМК ✓" else "Легкий режим: вимк")
+        m.menu.add(0, 7, 1, "Режим читання")
+        m.menu.add(0, 8, 2, if (night) "Нічний режим сайтів: УВІМК ✓" else "Нічний режим сайтів: вимк")
+        m.menu.add(0, 3, 3, if (desktop) "Мобільна версія сайту" else "Версія для ПК")
+        m.menu.add(0, 1, 4, "Поділитись посиланням")
+        m.menu.add(0, 2, 5, "Копіювати адресу")
+        m.menu.add(0, 4, 6, "Очистити дані (кеш, cookies)")
+        m.menu.add(0, 5, 7, "Заблоковано запитів: $blocked")
         m.setOnMenuItemClickListener {
             val u = web.url ?: ""
             when (it.itemId) {
@@ -307,6 +324,18 @@ class MainActivity : Activity() {
                     web.settings.useWideViewPort = desktop
                     web.settings.loadWithOverviewMode = desktop
                     reload()
+                }
+                6 -> {
+                    lite = !lite
+                    prefs.edit().putBoolean("lite", lite).apply()
+                    Toast.makeText(this, if (lite) "Легкий режим: без картинок, відео і анімацій" else "Легкий режим вимкнено", Toast.LENGTH_SHORT).show()
+                    reload()
+                }
+                7 -> web.evaluateJavascript(Pages.READER_JS, null)
+                8 -> {
+                    night = !night
+                    prefs.edit().putBoolean("night", night).apply()
+                    applyModes()
                 }
                 4 -> {
                     web.clearCache(true)
@@ -349,11 +378,12 @@ class MainActivity : Activity() {
                 if (h == Pages.HOST) {
                     if (!request.isForMainFrame) return WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                     val full = u.toString()
-                    val html = synchronized(cache) { cache[full] } ?: run {
-                        val built = if (u.path == "/s")
+                    val cached = synchronized(cache) { cache[full] }
+                    val html = cached ?: run {
+                        val (built, ok) = if (u.path == "/s")
                             Pages.searchHtml(u.getQueryParameter("q") ?: "", u.getQueryParameter("t") ?: "web", u.getQueryParameter("p")?.toIntOrNull() ?: 1)
-                        else Pages.homeHtml()
-                        synchronized(cache) { cache[full] = built }
+                        else Pair(Pages.homeHtml(), true)
+                        if (ok) synchronized(cache) { cache[full] = built }
                         built
                     }
                     return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(html.toByteArray()))
@@ -361,6 +391,15 @@ class MainActivity : Activity() {
                 if (adHosts.any { h.endsWith(it) || h.contains(it) }) {
                     blocked++
                     return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                if (lite && !request.isForMainFrame) {
+                    val ref = request.requestHeaders["Referer"] ?: ""
+                    val own = ref.contains(Pages.HOST) || h == "icons.duckduckgo.com"
+                    val heavy = heavyRe.containsMatchIn((u.path ?: "").lowercase()) || (request.requestHeaders["Accept"] ?: "").startsWith("image/")
+                    if (heavy && !own) {
+                        blocked++
+                        return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                    }
                 }
                 return null
             }
@@ -375,11 +414,13 @@ class MainActivity : Activity() {
                 updateAddress(url)
                 bar.visibility = View.INVISIBLE
                 updateNav()
+                applyModes()
             }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 setBar(maxOf(newProgress, 8))
+                if (newProgress >= 70) applyModes()
                 if (newProgress >= 100) bar.visibility = View.INVISIBLE
             }
 
